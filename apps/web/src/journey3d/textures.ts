@@ -90,6 +90,24 @@ export function sandTexture(repeat: number) {
   return finish(c, repeat, repeat);
 }
 
+/** Micro sand-grain normal map (seeded noise), tiled densely over the dunes. */
+export function sandGrainNormals() {
+  const size = 256;
+  const r = rng(23);
+  const data = new Uint8Array(size * size * 4);
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = 128 + (r() - 0.5) * 55;
+    data[i + 1] = 128 + (r() - 0.5) * 55;
+    data[i + 2] = 255;
+    data[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, size, size);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(900, 800);
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Port quay concrete with slab joints. */
 export function concreteTexture(repeat: number) {
   const { c, ctx } = makeCanvas(256, 256);

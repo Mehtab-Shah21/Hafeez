@@ -462,9 +462,12 @@ export function GantryFrame({ m }: { m: Mats }) {
           <mesh position={[21, 24, z]} rotation={[0, 0, 0.55]} material={m.yellowDark}>
             <boxGeometry args={[19, 0.5, 0.5]} />
           </mesh>
-          <mesh position={[21, 0.5, z]} material={m.dark}>
-            <boxGeometry args={[18, 1, 1.4]} />
-          </mesh>
+          {/* travel bogies on the two rails (open portal: AGVs drive through between the legs) */}
+          {[13, 29].map((x) => (
+            <mesh key={x} position={[x, 0.55, z]} material={m.dark}>
+              <boxGeometry args={[1.6, 1.1, 5]} />
+            </mesh>
+          ))}
         </group>
       ))}
       {[-1.6, 1.6].map((z) => (
@@ -664,21 +667,21 @@ export function QuayDetails() {
   return (
     <group>
       {[13, 29].map((x) => (
-        <mesh key={x} position={[x, 0.07, 0]} material={lash} receiveShadow>
-          <boxGeometry args={[0.3, 0.08, 70]} />
+        <mesh key={x} position={[x, 0.07, 2.5]} material={lash} receiveShadow>
+          <boxGeometry args={[0.3, 0.08, 95]} />
         </mesh>
       ))}
-      <mesh position={[29.85, 0.06, 15]} material={hatch}>
-        <boxGeometry args={[0.3, 0.06, 70]} />
+      <mesh position={[29.85, 0.06, 2.5]} material={hatch}>
+        <boxGeometry args={[0.3, 0.06, 95]} />
       </mesh>
-      <mesh position={[29.4, 0.06, 15]}>
-        <boxGeometry args={[0.25, 0.05, 70]} />
+      <mesh position={[29.4, 0.06, 2.5]}>
+        <boxGeometry args={[0.25, 0.05, 95]} />
         <meshStandardMaterial color="#E8B41A" roughness={0.6} />
       </mesh>
-      <mesh position={[29.9, -1.5, 15]} material={hatch}>
-        <boxGeometry args={[0.3, 3, 70]} />
+      <mesh position={[29.9, -1.5, 2.5]} material={hatch}>
+        <boxGeometry args={[0.3, 3, 95]} />
       </mesh>
-      {Array.from({ length: 8 }, (_, i) => -18 + i * 9).map((z) => (
+      {Array.from({ length: 10 }, (_, i) => -40 + i * 9).map((z) => (
         <group key={z}>
           <mesh position={[30.3, -0.6, z]} material={funnelTop}>
             <boxGeometry args={[0.8, 2.4, 2]} />

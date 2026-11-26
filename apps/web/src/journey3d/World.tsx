@@ -1,10 +1,16 @@
 /* eslint-disable react/no-unknown-property -- React Three Fiber JSX props (position, args, …) are three.js, not DOM */
-import { Sky } from '@react-three/drei';
+import { Sky, Sparkles } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import type { Sky as SkyImpl } from 'three-stdlib';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { usePrefersReducedMotion } from '@/lib/motion';
+import { AGVFleet } from './port/AGVFleet';
+import { FloodlightTowers } from './port/FloodlightTowers';
+import { OceanWater } from './port/OceanWater';
+import { PortGantryCrane } from './port/PortGantryCrane';
+import { RealisticOcean } from './port/RealisticOcean';
 import {
   BurjAlArab,
   BurjKhalifa,
@@ -28,7 +34,7 @@ import {
   useMaterials,
   Warehouse,
 } from './models';
-import { concreteTexture, rng, roadTexture, sandTexture, signTexture } from './textures';
+import { concreteTexture, rng, roadTexture, sandGrainNormals, sandTexture, signTexture } from './textures';
 
 /*
  * The 3D delivery journey behind the home page. Scroll position is turned into a "stage" number
@@ -129,7 +135,7 @@ function readStage() {
 
 /* ───────────────────────── static world ───────────────────────── */
 
-function Ground() {
+function Ground({ lowTier }: { lowTier: boolean }) {
   const gl = useThree((st) => st.gl);
   const sand = useMemo(() => sandTexture(260), []);
   const road = useMemo(() => roadTexture(ROAD_LEN), []);
@@ -160,14 +166,16 @@ function Ground() {
         </mesh>
       ))}
       {/* port: quay deck and the sea */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-5, 0.03, 15]} receiveShadow>
-        <planeGeometry args={[70, 70]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-5, 0.03, 2.5]} receiveShadow>
+        <planeGeometry args={[70, 95]} />
         <meshStandardMaterial map={quay} roughness={0.9} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[330, 0.02, 120]}>
-        <planeGeometry args={[600, 460]} />
-        <meshStandardMaterial color="#1C4A66" roughness={0.18} metalness={0.35} />
-      </mesh>
+      {/* sea: Gerstner swell shader (journey3d/port/OceanWater), coarser mesh on low-tier devices */}
+      {lowTier ? (
+        <OceanWater waveHeight={0.35} waveSpeed={0.9} size={[600, 460]} segments={60} position={[330, -0.1, 120]} />
+      ) : (
+        <RealisticOcean size={[600, 460]} position={[330, 0.02, 120]} resolution={512} maxCameraDistance={760} />
+      )}
     </group>
   );
 }
@@ -229,32 +237,61 @@ function makeNoise(seed: number) {
  */
 function Terrain() {
   const sand = useMemo(() => sandTexture(220), []);
+  const grain = useMemo(() => sandGrainNormals(), []);
   const geo = useMemo(() => {
     const noise = makeNoise(29);
-    const g = new THREE.PlaneGeometry(3200, 2800, 260, 240);
+    const warp = makeNoise(71);
+    const g = new THREE.PlaneGeometry(3200, 2800, 300, 280);
     g.rotateX(-Math.PI / 2);
     g.translate(0, 0, -900);
     const pos = g.attributes.position;
-    if (pos)
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        const z = pos.getZ(i);
-        const corridor = Math.min(Math.abs(x - ROAD_X), Math.abs(x + 14.5));
-        let amp = THREE.MathUtils.smoothstep(corridor, 26, 140) * 26;
-        if (z > -90 && x > -80) amp *= THREE.MathUtils.smoothstep(-z, 30, 90); // port, quay and sea
-        if (z < -1480) amp *= 1 + THREE.MathUtils.smoothstep(-z, 1480, 1640) * 1.6; // Liwa
-        if (x > 1000) amp = 0;
-        const n = noise(x / 140, z / 60);
-        const crest = Math.pow(n, 1.7);
-        pos.setY(i, crest * amp - 0.08);
-      }
+    if (!pos) return g;
+    const colors = new Float32Array(pos.count * 3);
+    const coast = new THREE.Color('#FFF1DC'); // pale coastal sand (multiplies the sand map)
+    const inland = new THREE.Color('#F7C28F'); // iron-oxide red of the inland/Liwa dunes
+    const tint = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const corridor = Math.min(Math.abs(x - ROAD_X), Math.abs(x + 14.5));
+      let amp = THREE.MathUtils.smoothstep(corridor, 26, 140) * 30;
+      if (z > -90 && x > -80) amp *= THREE.MathUtils.smoothstep(-z, 30, 90); // port, quay and sea
+      if (z < -1480) amp *= 1 + THREE.MathUtils.smoothstep(-z, 1480, 1640) * 1.6; // Liwa
+      if (x > 1000) amp = 0;
+      // Domain warping bends the ridges into sweeping crescent (barchan/seif) shapes.
+      const wx = x + (warp(x / 420, z / 420) - 0.5) * 220;
+      const wz = z + (warp(x / 420 + 37, z / 420 + 11) - 0.5) * 220;
+      const ridge = 1 - Math.abs(noise(wx / 170, wz / 105) * 2 - 1); // sharp crest lines
+      const tall = Math.pow(ridge, 2.6);
+      const rolling = (1 - Math.abs(noise(x / 48 + 9, z / 48) * 2 - 1)) * 0.12;
+      const y = (tall + rolling) * amp;
+      pos.setY(i, y - 0.08);
+      // Redder inland and towards Liwa; sunlit crests a touch paler.
+      const k = THREE.MathUtils.clamp(THREE.MathUtils.smoothstep(corridor, 60, 600) * 0.6 + THREE.MathUtils.smoothstep(-z, 600, 1600) * 0.6, 0, 1);
+      tint.copy(coast).lerp(inland, k).offsetHSL(0, 0, (tall - 0.4) * 0.05);
+      colors.set([tint.r, tint.g, tint.b], i * 3);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     g.computeVertexNormals();
     return g;
   }, []);
   return (
     <mesh geometry={geo} receiveShadow>
-      <meshStandardMaterial map={sand} color="#F1D2A6" roughness={1} />
+      <meshStandardMaterial map={sand} vertexColors normalMap={grain} normalScale={new THREE.Vector2(0.35, 0.35)} roughness={0.95} metalness={0.02} />
     </mesh>
+  );
+}
+
+/** Wind-blown dust drifting around the camera (skipped on low-tier devices and for reduced motion). */
+function DesertDust() {
+  const group = useRef<THREE.Group>(null);
+  useFrame(({ camera }) => {
+    group.current?.position.set(camera.position.x, 6, camera.position.z);
+  });
+  return (
+    <group ref={group}>
+      <Sparkles count={260} scale={[140, 14, 140]} size={2.2} speed={0.5} opacity={0.4} color="#F4CB98" noise={1.5} />
+    </group>
   );
 }
 
@@ -390,6 +427,7 @@ function Traffic() {
 /* ───────────────────────── story ───────────────────────── */
 
 function Story({ lowTier }: { lowTier: boolean }) {
+  const reduced = usePrefersReducedMotion();
   const m = useMaterials();
   const lampMat = useMemo(() => new THREE.MeshStandardMaterial({ color: '#E8E8E0', emissive: '#FFD58A', emissiveIntensity: 0 }), []);
   const { scene, camera } = useThree();
@@ -604,16 +642,29 @@ function Story({ lowTier }: { lowTier: boolean }) {
         shadow-bias={-0.0004}
       />
 
-      <Ground />
+      <Ground lowTier={lowTier} />
       <Lamps lampMat={lampMat} />
       <Terrain />
       <Signs />
       <Landmarks />
       {!lowTier && <Traffic />}
+      {!lowTier && !reduced && <DesertDust />}
 
       {/* port */}
       <Ship />
       <QuayDetails />
+      {/* working terminal around the story crane (from the port studio): a second STS crane on the
+          same rails, AGVs shuttling between the crane legs, high-mast floodlights. Ambient loops stop
+          for reduced motion; skipped on low-tier devices. Studio frame (+Z landward) → world: (x, z) ↦ (48 − z, x). */}
+      {!lowTier && (
+        <>
+          <group position={[48, 0, 0]} rotation={[0, -Math.PI / 2, 0]}>
+            <PortGantryCrane position={[-32, 0.16, 27]} gauge={16} shipZ={-23} landZ={-5} pickY={13} active={!reduced} phaseOffset={6} containerColor="#C2410C" />
+            <AGVFleet active={!reduced} speedMultiplier={0.8} isNight={false} deckY={0} laneZ={22} radius={3} straight={54} centerX={12} count={3} />
+          </group>
+          <FloodlightTowers isNight={false} deckY={0} towers={[[-30, -30], [-30, 5], [-30, 40], [31, 46]]} lit={[]} />
+        </>
+      )}
       <GantryFrame m={m} />
       <group ref={trolley} position={[16, 0, Z0]}>
         <mesh position={[0, 34.6, 0]} material={m.dark} castShadow>
