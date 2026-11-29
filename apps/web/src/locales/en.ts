@@ -51,6 +51,8 @@ const en = {
     start: 'Port of Dubai · Jebel Ali',
     startBody: 'Containers come off the ship, onto our trailers, and onto the road.',
     stop: 'Stop',
+    passing: 'Passing',
+    port: 'Jebel Ali port',
     hubTitle: 'Fujairah hub',
     hubBody: 'The container is unpacked and a forklift moves your cargo onto a last-mile pickup.',
     destTitle: 'Delivered to your site',
